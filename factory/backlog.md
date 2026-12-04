@@ -7,4 +7,4 @@ from `factory/repos.md`.
 <!-- example:
 - [ ] sul-dlss/argo: Show the object's last accession date on the item page
 -->
-- [ ] projectblacklight/blacklight-oembed: upgrade actions/checkout
+- [x] projectblacklight/blacklight-oembed: upgrade actions/checkout → 005-upgrade-actions-checkout

@@ -145,7 +145,7 @@ happens: a stage changes, a verdict lands, a PR opens.
 9. **Approval.** Stage `approval`. Spawn `approver`:
    > Job `<id>`. Worktree `<worktree>`, base `origin/<base>`. Write `factory/jobs/<id>/decision.md`.
 
-   Read the first line of `decision.md`, and the `Reason:` line.
+   Read the first line of `decision.md`, and the `Reason:` and `Title:` lines.
    - `APPROVE`: run **Ship**.
    - Anything else: stage `needs-human`, `decision` = `ESCALATE`, `reason` = the
      Reason line.
@@ -167,13 +167,19 @@ Run these in the worktree. Never push to the base branch and never merge.
    ahead of `origin/<base>`. If not, move the job to needs-human with the reason.
 2. `git -C <worktree> push -u origin factory/<id>`
 3. The PR body is everything in `decision.md` after the `## PR description` line.
-   The title is the job title.
+   The title is the `Title:` line in `decision.md`, or the job title if there
+   isn't one. Set the board's `title` to it.
    ```
    cd <worktree> && sed -n '/^## PR description/,$p' <home>/factory/jobs/<id>/decision.md \
      | tail -n +2 | gh pr create --base <base> --head factory/<id> --title "<title>" --body-file -
    ```
    Add `--draft` when the PR description has a `### Screenshots` section that
    still says TODO.
+   If the job already has a `pr` (a rework of an open PR), don't create one.
+   The push in step 2 updates it. Replace its description with the same text,
+   and its title with the same title, using
+   `gh pr edit <url> --title "<title>" --body-file -`. The rework may have
+   changed the scope.
 4. Board: stage `pr`, `pr` = the URL that `gh` prints.
    **Screenshots.** If the PR is a draft, spawn `reviewer-ui` and wait:
    > Job `<id>`, publish screenshots for PR #<num>. Repo `<org>/<name>`, repo
@@ -208,7 +214,11 @@ description, then ship whatever it decides.
 
 ## /factory rework <job-id> <note>
 
-Only for a job in `needs-human`.
+For a job in `needs-human`, or in `pr` while its PR is still open
+(`gh pr view <url> --json state` says `OPEN`). For a `pr` job, first recreate
+the worktree on its branch: `git -C <repoPath> worktree add <worktree>
+factory/<id>`. Its HEAD must match the PR's `headRefOid`. If it doesn't, or the
+PR is merged or closed, stop and tell the user to start a new job instead.
 
 1. Let N = the job's round. Write `factory/jobs/<id>/round-N/review-human.md`:
    ```

@@ -35,6 +35,10 @@ APPROVE                ← exactly APPROVE or ESCALATE on the first line
 
 Reason: <one line; the dashboard shows it>
 
+Title: <the PR title: imperative, under 72 chars. Describe the whole diff as it
+        is now, including anything a human rework added, not just the spec's
+        heading.>
+
 ## Acceptance criteria
 | AC | verified by |
 
