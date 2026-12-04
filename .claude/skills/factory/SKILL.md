@@ -77,6 +77,11 @@ happens: a stage changes, a verdict lands, a PR opens.
 1. Create `factory/board.json` as `{ "jobs": [] }` if it's missing.
 2. Don't run two orchestrators on one board. If another session is driving a job
    (a stage other than `pr` or `needs-human` that you didn't start), ask first.
+3. **Queue it if you're busy.** If this session is already running a job (a
+   stage other than `pr` or `needs-human`), don't start a second one. For
+   `/factory <repo> <feature>`, append `- [ ] <repo>: <feature>` to the end of
+   `factory/backlog.md` right away, so the dashboard shows it. Use the repo as
+   `org/name`. Tell the user it's queued, and carry on with the current job.
 
 ## /factory <repo> <feature>
 
@@ -124,9 +129,9 @@ happens: a stage changes, a verdict lands, a PR opens.
      `round-N/`. If a reviewer finished without writing its file, spawn it again.
      Never resume the builder mid-round.
    - **End of round.** Reviewers leave the job's services up for each other, so
-     stop them now: if `docker ps -q --filter
-     label=com.docker.compose.project=factory-<id>` lists anything, run
-     `docker compose -p factory-<id> down` (no `-v`).
+     stop them now. For each of the job's compose projects (see **Job
+     services**), if `docker ps -q --filter label=com.docker.compose.project=<p>`
+     lists anything, run `docker compose -p <p> down` (no `-v`).
 8. **Tally.**
    - **Any CHANGES, and N < maxRound:** append `reviews` to `history`, set stage
      `build`, then `SendMessage` to `builder-<id>`:
@@ -144,13 +149,15 @@ happens: a stage changes, a verdict lands, a PR opens.
    - `APPROVE`: run **Ship**.
    - Anything else: stage `needs-human`, `decision` = `ESCALATE`, `reason` = the
      Reason line.
-10. **Finish.** Sweep leftover services. If `docker ps -aq --filter
-    label=com.docker.compose.project=factory-<id>` lists anything, an agent
-    didn't clean up. Run `docker compose -p factory-<id> down` (no `-v`; a
-    rework may reuse the volumes) and tell the user. Then tell the user the job
+10. **Finish.** Sweep leftover services. For each of the job's compose projects,
+    if `docker ps -aq --filter label=com.docker.compose.project=<p>` lists
+    anything, an agent didn't clean up. Run `docker compose -p <p> down` (no
+    `-v`; a rework may reuse the volumes) and tell the user. Then tell the user the job
     id, repo, stage, the number of rounds, and
     the PR URL or the needs-human reason, plus the dashboard URL
     `http://localhost:8000/dashboard.html#<id>`.
+    If you queued any requests this session (Preflight step 3), run
+    `/factory next` now.
 
 ## Ship (APPROVE, or /factory approve)
 
@@ -176,10 +183,10 @@ Run these in the worktree. Never push to the base branch and never merge.
    ready for review. On `PARTIAL` or `SKIPPED`, the PR stays a draft. Tell the
    user which screenshots still need adding by hand.
 5. Remove the job's services and volumes. Nothing will reuse them once the job
-   has shipped. Touch only the `factory-<id>` project:
+   has shipped. Touch only the job's own compose projects. For each one, `<p>`:
    ```
-   cd <worktree> && docker compose -p factory-<id> down -v
-   docker volume ls -q --filter label=com.docker.compose.project=factory-<id> \
+   cd <worktree> && docker compose -p <p> down -v
+   docker volume ls -q --filter label=com.docker.compose.project=<p> \
      | xargs docker volume rm
    ```
    Skip this if Docker isn't running. If anything is removed, tell the user.
@@ -218,6 +225,17 @@ Only for a job in `needs-human`.
    > Job `<id>`, resuming. Worktree `<worktree>`. Read `spec.md`, `build.md` and every
    > `round-*/` folder in `factory/jobs/<id>/`, then address `round-N/`.
 3. Continue at step 7 with N+1.
+
+## Job services
+
+A job's compose projects are the ones only it can create:
+- `factory-<id>`, which agents start explicitly with `-p`;
+- the worktree's folder name, for example `blacklight-oembed-004-drop-rails-7`.
+  Docker gives that name to anything the repo's own tasks start, such as a
+  `rake ci` that runs `docker compose up` without `-p`.
+
+Never sweep any other project. The user's checkout gets the plain repo name,
+like `blacklight-oembed`, and that one is theirs.
 
 ## Ground rules
 
