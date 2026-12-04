@@ -1,0 +1,5 @@
+# Live factory state, rewritten by the orchestrator as jobs run
+factory/board.json
+factory/jobs/*
+!factory/jobs/.gitkeep
+.DS_Store

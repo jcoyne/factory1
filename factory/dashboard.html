@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Software Factory</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f7f9; --panel: #fff; --line: #dfe3e8; --text: #1b1f24; --muted: #5c6773;
+    --accent: #0969da;
+    --pass: #1a7f37; --pass-bg: #dcfce4;
+    --changes: #b42318; --changes-bg: #fde8e6;
+    --pending: #6e7781;
+    --human: #8a5a00; --human-bg: #fff6d6; --human-line: #d4a72c;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117; --panel: #161b22; --line: #30363d; --text: #e6edf3; --muted: #9198a1;
+      --accent: #4493f8;
+      --pass: #4ac26b; --pass-bg: #11291a;
+      --changes: #ff7b72; --changes-bg: #2f1517;
+      --pending: #8b949e;
+      --human: #e3b341; --human-bg: #261d0b; --human-line: #9e6a03;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  code, .mono { font-family: var(--mono); font-size: 12px; }
+
+  /* header */
+  .top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; padding: 16px 20px 12px; }
+  .top h1 { margin: 0; font-size: 16px; font-weight: 650; }
+  .top .summary { color: var(--muted); font-size: 13px; }
+  .top .needs { color: var(--human); font-weight: 600; }
+  .top .status { margin-left: auto; color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--pending); }
+  .dot.live { background: var(--pass); }
+  .dot.down { background: var(--changes); }
+  .banner { margin: 0 20px 12px; padding: 10px 14px; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); }
+
+  /* board */
+  .board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(190px, 1fr);
+           gap: 10px; padding: 0 20px 24px; overflow-x: auto; align-items: start; }
+  .col-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+              padding: 0 2px 8px; margin-bottom: 10px; border-bottom: 2px solid var(--line); }
+  .col-head h2 { margin: 0; font-size: 12px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; }
+  .col-head small { display: block; color: var(--muted); font: 11px var(--mono); text-transform: none; letter-spacing: 0; font-weight: 400; }
+  .col-head .count { color: var(--muted); font: 12px var(--mono); }
+  .col.human .col-head { border-color: var(--human-line); }
+  .col.human .col-head h2 { color: var(--human); }
+  .cards { display: flex; flex-direction: column; gap: 8px; }
+  .empty { color: var(--muted); font-size: 12px; padding: 4px 2px; }
+
+  /* cards */
+  .card { position: relative; background: var(--panel); border: 1px solid var(--line);
+          border-radius: 8px; padding: 10px 12px; }
+  .card:hover { border-color: var(--muted); }
+  .card:has(.open:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .card.human { background: var(--human-bg); border-color: var(--human-line); box-shadow: inset 3px 0 0 var(--human-line); }
+  .card .repo { font: 11px var(--mono); color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+  .card h3 { margin: 2px 0 0; font-size: 14px; font-weight: 600; line-height: 1.3; }
+  .card .open { all: unset; cursor: pointer; }
+  .card .open::after { content: ""; position: absolute; inset: 0; border-radius: 8px; }
+  .card .open:focus-visible { outline: none; }
+  .card .branch { margin-top: 2px; font: 11px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+  .rounds { margin-top: 8px; display: grid; gap: 4px; }
+  .round { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
+  .round > b { font: 10.5px var(--mono); color: var(--muted); width: 18px; font-weight: 400; }
+  .chip { font: 10px/1.7 var(--mono); padding: 0 4px; border-radius: 999px; border: 1px solid transparent; white-space: nowrap; }
+  .chip.pass { color: var(--pass); background: var(--pass-bg); }
+  .chip.changes { color: var(--changes); background: var(--changes-bg); }
+  .chip.pending { color: var(--pending); border: 1px dashed var(--pending); animation: pulse 1.8s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .45; } }
+  @media (prefers-reduced-motion: reduce) { .chip.pending { animation: none; } }
+  .reason { overflow-wrap: anywhere; margin-top: 8px; font-size: 12.5px; color: var(--human); }
+  .hint { margin-top: 6px; font-size: 11px; color: var(--muted); display: grid; gap: 2px; }
+  .hint code { position: relative; z-index: 1; user-select: all; font-size: 11px; }
+  .meta { margin-top: 8px; display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--muted); }
+  .meta a { position: relative; z-index: 1; color: var(--accent); }
+  .tag { font: 10px/1.7 var(--mono); padding: 0 5px; border-radius: 4px; border: 1px solid var(--line); }
+  .backlog-item { border: 1px dashed var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13px; color: var(--muted); }
+  .backlog-item .repo { font: 11px var(--mono); display: block; }
+  .backlog-item.next { border-style: solid; color: var(--text); background: var(--panel); }
+
+  /* file viewer: modal side sheet */
+  dialog.viewer { margin: 0 0 0 auto; padding: 0; width: min(780px, 100vw); height: 100dvh; max-height: 100dvh;
+                  border: 0; border-left: 1px solid var(--line); background: var(--panel); color: var(--text); }
+  dialog.viewer[open] { display: flex; flex-direction: column; }
+  dialog:modal { overscroll-behavior: contain; }
+  dialog::backdrop { background: rgb(0 0 0 / .35); overflow: hidden; overscroll-behavior: contain; }
+  .v-head { display: flex; gap: 12px; align-items: start; padding: 16px 20px 10px; }
+  .v-head h1 { margin: 0; font-size: 17px; }
+  .v-head p { margin: 2px 0 0; color: var(--muted); font: 12px var(--mono); overflow-wrap: anywhere; }
+  .v-head form { margin-left: auto; }
+  .btn { font: inherit; font-size: 13px; color: inherit; background: transparent; border: 1px solid var(--line);
+         border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  .btn:hover { border-color: var(--muted); }
+  .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 0 20px 12px; border-bottom: 1px solid var(--line); }
+  .tabs .group { display: flex; align-items: center; gap: 4px; }
+  .tabs .group > span { font: 11px var(--mono); color: var(--muted); margin-right: 2px; }
+  .tabs .btn { padding: 2px 8px; font-size: 12px; }
+  .tabs .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+  .tabs .btn.pass { border-color: color-mix(in srgb, var(--pass) 40%, transparent); }
+  .tabs .btn.changes { border-color: color-mix(in srgb, var(--changes) 50%, transparent); }
+  .doc { flex: 1; overflow: auto; padding: 18px 24px 40px; line-height: 1.55; }
+  .doc h2 { font-size: 18px; margin: 0 0 12px; }
+  .doc h3 { font-size: 14.5px; margin: 22px 0 8px; }
+  .doc h4, .doc h5, .doc h6 { font-size: 13.5px; margin: 16px 0 6px; }
+  .doc p, .doc ul, .doc ol, .doc table, .doc pre, .doc blockquote { margin: 0 0 12px; }
+  .doc ul, .doc ol { padding-left: 22px; }
+  .doc code { background: color-mix(in srgb, var(--muted) 14%, transparent); padding: 1px 4px; border-radius: 4px; }
+  .doc pre { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; overflow: auto; }
+  .doc pre code { background: none; padding: 0; }
+  .doc table { border-collapse: collapse; font-size: 13px; display: block; overflow-x: auto; }
+  .doc th, .doc td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+  .doc blockquote { border-left: 3px solid var(--line); margin-left: 0; padding-left: 12px; color: var(--muted); }
+  .doc a, #v-sub a { color: var(--accent); }
+  .doc hr { border: 0; border-top: 1px solid var(--line); margin: 18px 0; }
+  .verdict { display: inline-block; font: 600 12px var(--mono); letter-spacing: .04em; padding: 3px 10px;
+             border-radius: 999px; margin-bottom: 14px; }
+  .verdict.good { color: var(--pass); background: var(--pass-bg); }
+  .verdict.bad { color: var(--changes); background: var(--changes-bg); }
+  .verdict.human { color: var(--human); background: var(--human-bg); border: 1px solid var(--human-line); }
+
+  @media (max-width: 640px) {
+    .top, .board { padding-inline: 16px; }
+    .banner { margin-inline: 16px; }
+    .board { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
+    .top .status { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Software Factory</h1>
+  <span class="summary" id="summary"></span>
+  <span class="status"><span class="dot" id="dot"></span><span id="status">connecting…</span></span>
+</header>
+<div id="banner" class="banner" hidden></div>
+<main class="board" id="board" aria-live="polite"></main>
+
+<dialog class="viewer" id="viewer" closedby="any" aria-labelledby="v-title">
+  <div class="v-head">
+    <div>
+      <h1 id="v-title"></h1>
+      <p id="v-sub"></p>
+    </div>
+    <form method="dialog"><button class="btn" autofocus>Close</button></form>
+  </div>
+  <nav class="tabs" id="v-tabs" aria-label="Job files"></nav>
+  <article class="doc" id="v-doc"></article>
+</dialog>
+
+<script>
+const COLUMNS = [
+  { key: 'backlog',     title: 'Backlog',     sub: 'backlog.md' },
+  { key: 'spec',        title: 'Spec',        sub: 'spec-writer · opus' },
+  { key: 'build',       title: 'Build',       sub: 'builder · opus' },
+  { key: 'review',      title: 'Review',      sub: 'security · ux · ui · code' },
+  { key: 'approval',    title: 'Approval',    sub: 'approver · opus' },
+  { key: 'pr',          title: 'PR open',     sub: 'pushed to origin' },
+  { key: 'needs-human', title: 'Needs human', sub: '/factory approve · rework' },
+];
+const REVIEWERS = ['security', 'ux', 'ui', 'code'];
+const SHORT = { security: 'sec', ux: 'ux', ui: 'ui', code: 'code', human: 'you' };
+const POLL_MS = 2000;
+
+let board = { jobs: [] }, backlog = [];
+let lastBoard = null, lastBacklog = null;
+let viewing = null; // { id, path, updated }
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+async function getText(url) {
+  const res = await fetch(url, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`${res.status} ${url}`);
+  return res.text();
+}
+
+/* ---------- polling ---------- */
+async function poll() {
+  let changed = false;
+  try {
+    const text = await getText('board.json');
+    if (text !== lastBoard) {
+      try { board = JSON.parse(text); lastBoard = text; changed = true; }
+      catch { /* half-written file: keep the last good board */ }
+    }
+    setStatus('live', `live · ${new Date().toLocaleTimeString()}`);
+  } catch {
+    setStatus('down', 'board.json unreachable');
+  }
+  try {
+    const text = await getText('backlog.md');
+    if (text !== lastBacklog) { lastBacklog = text; backlog = parseBacklog(text); changed = true; }
+  } catch { /* backlog is optional */ }
+  if (changed) render();
+}
+
+function setStatus(kind, text) {
+  $('dot').className = `dot ${kind}`;
+  $('status').textContent = text;
+  const banner = $('banner');
+  if (kind === 'down') {
+    banner.hidden = false;
+    banner.innerHTML = 'Can’t read <code>board.json</code>. Serve this folder: <code>cd factory && python3 -m http.server 8000</code> and open <code>http://localhost:8000/dashboard.html</code>.';
+  } else if (!(board.jobs || []).length) {
+    banner.hidden = false;
+    banner.innerHTML = 'No jobs yet. In Claude Code, run <code>/factory sul-dlss/argo &lt;feature&gt;</code> or <code>/factory next</code>.';
+  } else {
+    banner.hidden = true;
+  }
+}
+
+function parseBacklog(md) {
+  return md.replace(/<!--[\s\S]*?-->/g, '').split('\n')
+    .map((l) => l.match(/^\s*[-*]\s+\[ \]\s+(.+)$/)).filter(Boolean)
+    .map((m) => {
+      const [, repo, feature] = m[1].match(/^([\w.\/-]+):\s+(.+)$/) || [null, '', m[1]];
+      return { repo, feature };
+    });
+}
+
+/* ---------- board ---------- */
+function render() {
+  const jobs = board.jobs || [];
+  const needs = jobs.filter((j) => j.stage === 'needs-human').length;
+  const active = jobs.filter((j) => !['pr', 'needs-human'].includes(j.stage)).length;
+  $('summary').innerHTML = `${jobs.length} job${jobs.length === 1 ? '' : 's'} · ${active} running` +
+    (needs ? ` · <span class="needs">${needs} need${needs === 1 ? 's' : ''} you</span>` : '');
+
+  $('board').innerHTML = COLUMNS.map((col) => {
+    const items = col.key === 'backlog'
+      ? backlog.map((b, i) => backlogCard(b, i === 0))
+      : jobs.filter((j) => j.stage === col.key)
+            .sort((a, b) => String(b.updated).localeCompare(String(a.updated)))
+            .map(jobCard);
+    return `<section class="col ${col.key === 'needs-human' ? 'human' : ''}" aria-labelledby="col-${col.key}">
+      <div class="col-head">
+        <h2 id="col-${col.key}">${col.title}<small>${esc(col.sub)}</small></h2>
+        <span class="count">${items.length}</span>
+      </div>
+      <div class="cards">${items.join('') || '<div class="empty">—</div>'}</div>
+    </section>`;
+  }).join('');
+
+  if (viewing) {
+    const job = jobs.find((j) => j.id === viewing.id);
+    if (job && job.updated !== viewing.updated && $('viewer').open) openJob(job.id, viewing.path);
+  }
+}
+
+function backlogCard(item, next) {
+  return `<div class="backlog-item ${next ? 'next' : ''}">
+    <span class="repo">${esc(item.repo)}${next ? ' · next' : ''}</span>${esc(item.feature)}</div>`;
+}
+
+function roundsOf(job) {
+  const rows = (job.history || []).map((reviews, i) => ({ n: i + 1, reviews }));
+  if (job.round > 0 && job.reviews) rows.push({ n: job.round, reviews: job.reviews });
+  return rows;
+}
+
+function chip(key, verdict) {
+  const v = String(verdict || 'pending').toUpperCase();
+  const cls = v === 'PASS' ? 'pass' : v === 'CHANGES' ? 'changes' : 'pending';
+  const mark = cls === 'pass' ? '✓' : cls === 'changes' ? '✕' : '…';
+  return `<span class="chip ${cls}" title="${esc(key)}: ${esc(v.toLowerCase())}">${esc(SHORT[key] || key)}${mark}</span>`;
+}
+
+function jobCard(job) {
+  const human = job.stage === 'needs-human';
+  const rounds = roundsOf(job).map(({ n, reviews }) => {
+    const keys = [...REVIEWERS, ...Object.keys(reviews).filter((k) => !REVIEWERS.includes(k))];
+    return `<div class="round"><b>R${n}</b>${keys.map((k) => chip(k, reviews[k])).join('')}</div>`;
+  }).join('');
+  const hints = human ? `<div class="hint">
+      <code>/factory approve ${esc(job.id)}</code>
+      <code>/factory rework ${esc(job.id)} &lt;note&gt;</code></div>` : '';
+  const pr = job.pr && /^https:\/\//.test(job.pr)
+    ? `<a href="${esc(job.pr)}" target="_blank" rel="noopener">PR #${esc(job.pr.split('/').pop())}</a>` : '';
+  const tag = job.decision ? `<span class="tag">${esc(job.decision)}</span>`
+            : job.approvedBy === 'human' ? '<span class="tag">human-approved</span>' : '';
+  return `<article class="card ${human ? 'human' : ''}">
+    <div class="repo"><span>${esc(job.repo || '')}</span>${tag}</div>
+    <h3><button class="open" type="button" data-job="${esc(job.id)}">${esc(job.title || job.id)}</button></h3>
+    <div class="branch">${esc(job.branch || '')}</div>
+    ${rounds ? `<div class="rounds">${rounds}</div>` : ''}
+    ${human && job.reason ? `<div class="reason">${esc(job.reason)}</div>` : ''}
+    ${hints}
+    <div class="meta"><span>${esc(ago(job.updated))}</span>${pr}</div>
+  </article>`;
+}
+
+function ago(iso) {
+  const t = Date.parse(iso); if (!t) return '';
+  const s = Math.max(0, (Date.now() - t) / 1000);
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  return `${Math.floor(s / 86400)}d ago`;
+}
+
+/* ---------- file viewer ---------- */
+$('board').addEventListener('click', (e) => {
+  const btn = e.target.closest('button.open');
+  if (btn) openJob(btn.dataset.job);
+});
+
+async function openJob(id, keepPath) {
+  const job = (board.jobs || []).find((j) => j.id === id);
+  if (!job) return;
+  const groups = [{ label: '', files: [['spec', 'spec.md'], ['build', 'build.md']] }];
+  for (let r = 1; r <= Math.max(job.round || 0, 1); r++) {
+    groups.push({ label: `R${r}`, files: [...REVIEWERS, 'human'].map((k) => [SHORT[k], `round-${r}/review-${k}.md`]) });
+  }
+  groups.push({ label: '', files: [['decision', 'decision.md']] });
+
+  const base = `jobs/${encodeURIComponent(id)}/`;
+  const loaded = await Promise.all(groups.flatMap((g) => g.files).map(async ([, path]) => {
+    try { return [path, await getText(base + path)]; } catch { return null; }
+  }));
+  const texts = Object.fromEntries(loaded.filter(Boolean));
+  viewing = { id, updated: job.updated, path: null };
+
+  $('v-title').textContent = job.title || job.id;
+  const prLink = job.pr && /^https:\/\//.test(job.pr)
+    ? `<a href="${esc(job.pr)}" target="_blank" rel="noopener">${esc(job.pr)}</a>` : '';
+  $('v-sub').innerHTML = [esc(job.repo), esc(job.branch), prLink].filter(Boolean).join(' · ');
+  $('v-tabs').innerHTML = groups.map((g) => {
+    const btns = g.files.filter(([, p]) => p in texts).map(([label, p]) => {
+      const first = texts[p].trimStart().split('\n')[0];
+      const cls = /PASS|APPROVE/.test(first) ? 'pass' : /CHANGES|ESCALATE|BLOCKED/.test(first) ? 'changes' : '';
+      return `<button type="button" class="btn ${cls}" data-path="${esc(p)}" aria-pressed="false">${esc(label)}</button>`;
+    }).join('');
+    return btns ? `<span class="group">${g.label ? `<span>${g.label}</span>` : ''}${btns}</span>` : '';
+  }).join('');
+
+  const show = (path) => {
+    viewing.path = path;
+    for (const b of $('v-tabs').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.path === path));
+    $('v-doc').innerHTML = path ? renderDoc(texts[path]) : '<p class="empty">No files written yet.</p>';
+    $('v-doc').scrollTop = 0;
+  };
+  $('v-tabs').onclick = (e) => { const b = e.target.closest('button[data-path]'); if (b) show(b.dataset.path); };
+  const paths = Object.keys(texts);
+  show(keepPath in texts ? keepPath : 'decision.md' in texts ? 'decision.md' : paths[0] || null);
+
+  if (!$('viewer').open) $('viewer').showModal();
+  history.replaceState(null, '', `#${id}`);
+}
+
+$('viewer').addEventListener('close', () => {
+  viewing = null;
+  history.replaceState(null, '', location.pathname);
+});
+
+// Light dismiss where <dialog closedby> isn't supported (Safari)
+if (!('closedBy' in HTMLDialogElement.prototype)) {
+  const dialog = $('viewer');
+  const outside = (e) => { const r = dialog.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
+  let pressedOutside = false;
+  dialog.addEventListener('pointerdown', (e) => { pressedOutside = outside(e); });
+  dialog.addEventListener('pointerup', (e) => { if (pressedOutside && outside(e)) dialog.close(); });
+}
+
+/* ---------- tiny markdown renderer (escapes everything first) ---------- */
+function renderDoc(src) {
+  const lines = src.replace(/\r\n?/g, '\n').split('\n');
+  const i = lines.findIndex((l) => l.trim());
+  let banner = '';
+  const m = i >= 0 && lines[i].trim().match(/^(?:VERDICT:\s*)?(PASS|CHANGES|APPROVE|ESCALATE|BLOCKED)\b:?\s*(.*)$/);
+  if (m) {
+    const kind = { PASS: 'good', APPROVE: 'good', CHANGES: 'bad', BLOCKED: 'bad', ESCALATE: 'human' }[m[1]];
+    banner = `<div class="verdict ${kind}">${esc(m[1])}</div>${m[2] ? `<p>${inline(m[2])}</p>` : ''}`;
+    lines.splice(i, 1);
+  }
+  return banner + md(lines.join('\n'));
+}
+
+function safeUrl(u) { return /^https?:\/\//i.test(u) || !/^[a-z][\w+.-]*:/i.test(u); }
+
+function inline(text) {
+  return text.split(/(`[^`]+`)/).map((part) => {
+    if (/^`[^`]+`$/.test(part)) return `<code>${esc(part.slice(1, -1))}</code>`;
+    return esc(part)
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/(^|[\s(])\*(?!\s)(.+?)\*(?=[\s).,;:!?]|$)/g, '$1<em>$2</em>')
+      .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (all, t, u) =>
+        safeUrl(u) ? `<a href="${u}" target="_blank" rel="noopener">${t}</a>` : all)
+      .replace(/(^|[\s(])(https?:\/\/[^\s<)]*[^\s<).,;:!?])/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
+  }).join('');
+}
+
+function md(src) {
+  const lines = src.split('\n'), out = [];
+  const isBlock = (l) => /^(```|#{1,6}\s|>|\s*([-*+]|\d+[.)])\s|\s*\|)/.test(l) || /^\s*([-*_])(\s*\1){2,}\s*$/.test(l);
+  const cells = (l) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    let m;
+    if (!line.trim()) { i++; continue; }
+    if (/^```/.test(line)) {
+      const buf = []; i++;
+      while (i < lines.length && !/^```/.test(lines[i])) buf.push(lines[i++]);
+      i++; out.push(`<pre><code>${esc(buf.join('\n'))}</code></pre>`); continue;
+    }
+    if ((m = line.match(/^(#{1,6})\s+(.*)$/))) {
+      const n = Math.min(m[1].length + 1, 6); // the dialog title is the h1
+      out.push(`<h${n}>${inline(m[2])}</h${n}>`); i++; continue;
+    }
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { out.push('<hr>'); i++; continue; }
+    if (/^\s*\|/.test(line) && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1] || '')) {
+      const head = cells(line); i += 2; const rows = [];
+      while (i < lines.length && /^\s*\|/.test(lines[i])) rows.push(cells(lines[i++]));
+      out.push(`<table><thead><tr>${head.map((c) => `<th>${inline(c)}</th>`).join('')}</tr></thead><tbody>${
+        rows.map((r) => `<tr>${r.map((c) => `<td>${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
+      continue;
+    }
+    if (/^>/.test(line)) {
+      const buf = [];
+      while (i < lines.length && /^>/.test(lines[i])) buf.push(lines[i++].replace(/^>\s?/, ''));
+      out.push(`<blockquote>${md(buf.join('\n'))}</blockquote>`); continue;
+    }
+    if (/^\s*([-*+]|\d+[.)])\s/.test(line)) {
+      const ordered = /^\s*\d/.test(line), items = [];
+      while (i < lines.length && lines[i].trim()) {
+        const l = lines[i];
+        if (/^\s*([-*+]|\d+[.)])\s/.test(l)) items.push(l.replace(/^\s*([-*+]|\d+[.)])\s+/, ''));
+        else if (/^\s+/.test(l) && items.length) items[items.length - 1] += ' ' + l.trim();
+        else break;
+        i++;
+      }
+      const tag = ordered ? 'ol' : 'ul';
+      out.push(`<${tag}>${items.map((t) => `<li>${inline(t.replace(/^\[ \]\s/, '☐ ').replace(/^\[x\]\s/i, '☑ '))}</li>`).join('')}</${tag}>`);
+      continue;
+    }
+    const buf = [];
+    while (i < lines.length && lines[i].trim() && !isBlock(lines[i])) buf.push(lines[i++]);
+    if (!buf.length) buf.push(lines[i++]);
+    out.push(`<p>${inline(buf.join(' '))}</p>`);
+  }
+  return out.join('\n');
+}
+
+/* ---------- start ---------- */
+poll().then(() => { if (location.hash.length > 1) openJob(decodeURIComponent(location.hash.slice(1))); });
+setInterval(poll, POLL_MS);
+setInterval(() => { if (lastBoard) render(); }, 30000); // refresh "3m ago"
+</script>
+</body>
+</html>
