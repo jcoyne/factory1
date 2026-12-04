@@ -26,7 +26,11 @@ the worktree path, the base ref, and the feature request.
 ## Repo profile
 Stack, how to run the relevant tests (the narrowest command that covers this
 change, plus the full suite command), lint command, and any services the tests
-need (Solr, Postgres, docker). Confirmed from CI config, not guessed.
+need (Solr, Postgres, docker), with the command that starts each one. Confirm
+all of this from CI config; don't guess. The builder and later agents start
+missing services under the Shared services rule in `CLAUDE.md`, so don't tell
+them to skip a service or leave it off. Don't make an AC depend on a service
+being down.
 
 ## Context
 What exists today. Name files with paths relative to the worktree.
